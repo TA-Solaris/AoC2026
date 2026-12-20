@@ -1,6 +1,7 @@
 use std::{collections::VecDeque, env, error::Error, fs};
 
 type Board = Vec<Vec<u8>>;
+type Options = Vec<Vec<u8>>;
 
 const NORTH: u8 = 1;
 const EAST: u8 = 2;
@@ -35,10 +36,8 @@ fn parse(input: &str) -> Result<Board, &'static str> {
     Ok(board)
 }
 
-fn solve_board(board: &Board) -> Result<Board, &'static str> {
-    let height = board.len();
-    let width = board[0].len();
-    let mut options: Vec<Vec<u8>> = board
+fn trace_options(board: &Board) -> Options {
+    board
         .iter()
         .map(|row| {
             row.iter()
@@ -53,7 +52,25 @@ fn solve_board(board: &Board) -> Result<Board, &'static str> {
                 })
                 .collect()
         })
-        .collect();
+        .collect()
+}
+
+fn neighbours(
+    row: usize,
+    column: usize,
+    height: usize,
+    width: usize,
+) -> [Option<(usize, usize)>; 4] {
+    [(-1, 0), (0, 1), (1, 0), (0, -1)].map(|(dr, dc)| {
+        row.checked_add_signed(dr)
+            .zip(column.checked_add_signed(dc))
+            .filter(|&(r, c)| r < height && c < width)
+    })
+}
+
+fn propagate(options: &mut Options) -> Result<(), &'static str> {
+    let height = options.len();
+    let width = options[0].len();
     let connecting = [NORTH, EAST, SOUTH, WEST].map(|direction| {
         TILES
             .iter()
@@ -66,11 +83,7 @@ fn solve_board(board: &Board) -> Result<Board, &'static str> {
         .collect();
 
     while let Some((row, column)) = queue.pop_front() {
-        let neighbours = [(-1, 0), (0, 1), (1, 0), (0, -1)].map(|(dr, dc)| {
-            row.checked_add_signed(dr)
-                .zip(column.checked_add_signed(dc))
-                .filter(|&(r, c)| r < height && c < width)
-        });
+        let neighbours = neighbours(row, column, height, width);
         let mut remaining = options[row][column];
         for (direction, neighbour) in neighbours.iter().enumerate() {
             let adjacent = neighbour.map_or(1, |(r, c)| options[r][c]);
@@ -91,7 +104,11 @@ fn solve_board(board: &Board) -> Result<Board, &'static str> {
         }
     }
 
-    Ok(options
+    Ok(())
+}
+
+fn resolved_board(options: Options) -> Board {
+    options
         .into_iter()
         .map(|row| {
             row.into_iter()
@@ -104,7 +121,117 @@ fn solve_board(board: &Board) -> Result<Board, &'static str> {
                 })
                 .collect()
         })
-        .collect())
+        .collect()
+}
+
+fn solve_board(board: &Board) -> Result<Board, &'static str> {
+    let mut options = trace_options(board);
+    propagate(&mut options)?;
+    Ok(resolved_board(options))
+}
+
+fn eliminate_small_loops(options: &mut Options) -> Result<bool, &'static str> {
+    let height = options.len();
+    let width = options[0].len();
+    let total = options.iter().flatten().filter(|&&cell| cell != 1).count();
+    if total == 0 {
+        return Err("Board must contain traces");
+    }
+    let mut components = vec![vec![usize::MAX; width]; height];
+    let mut sizes = Vec::new();
+    let mut stack = Vec::new();
+
+    for (row, cells) in options.iter().enumerate() {
+        for (column, &cell) in cells.iter().enumerate() {
+            if cell == 1 || components[row][column] != usize::MAX {
+                continue;
+            }
+            let component = sizes.len();
+            let mut size = 0;
+            let mut closed = true;
+            components[row][column] = component;
+            stack.push((row, column));
+
+            while let Some((r, c)) = stack.pop() {
+                size += 1;
+                let forced = TILES
+                    .iter()
+                    .enumerate()
+                    .filter(|&(index, _)| options[r][c] & (1 << index) != 0)
+                    .fold(NORTH | EAST | SOUTH | WEST, |forced, (_, &(_, mask, _))| {
+                        forced & mask
+                    });
+                closed &= forced.count_ones() == 2;
+                for (direction, neighbour) in
+                    neighbours(r, c, height, width).into_iter().enumerate()
+                {
+                    if forced & (1 << direction) == 0 {
+                        continue;
+                    }
+                    let (nr, nc) = neighbour.ok_or("Trace extends beyond board")?;
+                    if components[nr][nc] == usize::MAX {
+                        components[nr][nc] = component;
+                        stack.push((nr, nc));
+                    }
+                }
+            }
+            if closed && size < total {
+                return Err("Traces form a smaller closed loop");
+            }
+            sizes.push(size);
+        }
+    }
+
+    let mut changed = false;
+    for (row, cells) in options.iter_mut().enumerate() {
+        for (column, cell) in cells.iter_mut().enumerate() {
+            if cell.count_ones() == 1 {
+                continue;
+            }
+            let adjacent = neighbours(row, column, height, width);
+            let mut remaining = *cell;
+            for (index, &(_, connections, _)) in TILES.iter().enumerate().skip(1) {
+                if *cell & (1 << index) == 0 {
+                    continue;
+                }
+                let mut ends = adjacent
+                    .iter()
+                    .enumerate()
+                    .filter(|(direction, _)| connections & (1 << direction) != 0)
+                    .filter_map(|(_, &neighbour)| neighbour);
+                let (r1, c1) = ends.next().ok_or("Trace must have two neighbours")?;
+                let (r2, c2) = ends.next().ok_or("Trace must have two neighbours")?;
+                let component = components[r1][c1];
+                let loop_size =
+                    sizes[component] + usize::from(components[row][column] != component);
+                if component == components[r2][c2] && loop_size < total {
+                    remaining &= !(1 << index);
+                }
+            }
+            if remaining == 0 {
+                return Err("No shape avoids a smaller closed loop");
+            }
+            if remaining != *cell {
+                *cell = remaining;
+                changed = true;
+            }
+        }
+    }
+    Ok(changed)
+}
+
+fn solve_loop(board: &Board) -> Result<Board, &'static str> {
+    let mut options = trace_options(board);
+    loop {
+        propagate(&mut options)?;
+        if !eliminate_small_loops(&mut options)? {
+            break;
+        }
+    }
+    if options.iter().flatten().any(|cell| cell.count_ones() != 1) {
+        return Err("Remaining traces are ambiguous");
+    }
+    Ok(resolved_board(options))
 }
 
 fn print_time(board: &Board) -> u64 {
@@ -132,8 +259,9 @@ fn part1(board: &Board) -> Result<u64, &'static str> {
     Ok(print_time(&repaired))
 }
 
-fn part2(_board: &Board) -> Result<u64, &'static str> {
-    todo!("Solve part 2")
+fn part2(board: &Board) -> Result<u64, &'static str> {
+    let repaired = solve_loop(board)?;
+    Ok(print_time(&repaired))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
