@@ -3,7 +3,13 @@
 A repository for my Advent of Code 2026 solutions in Rust.
 
 <!--- advent_readme_stars table --->
+## 2026 Results
 
+| Day | Solution | Part 1 | Part 2 |
+| :---: | :---: | :---: | :---: |
+| [Day 1](https://adventofcode.com/2026/day/1) | [main.rs](src/bin/d1/main.rs) | ⭐ | ⭐ |
+| [Day 2](https://adventofcode.com/2026/day/2) | [main.rs](src/bin/d2/main.rs) | ⭐ | ⭐ |
+| [Day 3](https://adventofcode.com/2026/day/3) | [main.rs](src/bin/d3/main.rs) | ⭐ |   |
 <!--- advent_readme_stars table --->
 
 ## Project Structure
