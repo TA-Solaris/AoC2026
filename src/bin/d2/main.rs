@@ -20,7 +20,7 @@ fn distance(current: u64, next: u64) -> u64 {
     (next + 5 - current) % 6 + 1
 }
 
-fn part1(input: &[u64]) -> u64 {
+fn total_distance(input: &[u64]) -> u64 {
     let mut current = 0;
     let mut total = 0;
     for &next in input {
@@ -30,8 +30,14 @@ fn part1(input: &[u64]) -> u64 {
     total
 }
 
-fn part2(_input: &[u64]) -> u64 {
-    todo!("Solve part 2")
+fn part1(input: &[u64]) -> u64 {
+    total_distance(input)
+}
+
+fn part2(input: &[u64]) -> u64 {
+    let mut waypoints = input.to_vec();
+    waypoints.sort_unstable_by_key(|&colour| (6 - colour) % 6);
+    total_distance(&waypoints)
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
