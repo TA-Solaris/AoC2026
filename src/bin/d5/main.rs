@@ -52,24 +52,32 @@ fn parse(input: &str) -> Result<Vec<Instruction>, &'static str> {
         .collect()
 }
 
-fn execute_instruction(value: u64, instruction: &Instruction) -> Result<u64, &'static str> {
-    let digits = match instruction {
-        Instruction::Append(digits) => format!("{value}{digits}"),
-        Instruction::Multiply(factor) => {
-            return value
-                .checked_mul(*factor)
-                .ok_or("Displayed value exceeds u64");
-        }
-        Instruction::Divide(divisor) => return Ok(value / divisor),
-        Instruction::Replace { from, to } => value.to_string().replace(from, to),
-        Instruction::Octal => format!("{value:o}"),
-        Instruction::Backspace => return Ok(value / 10),
+fn execute_instruction(
+    value: u64,
+    instruction: &Instruction,
+    max_value: Option<u64>,
+) -> Result<u64, &'static str> {
+    let next = match instruction {
+        Instruction::Append(digits) => format!("{value}{digits}").parse().ok(),
+        Instruction::Multiply(factor) => value.checked_mul(*factor),
+        Instruction::Divide(divisor) => Some(value / divisor),
+        Instruction::Replace { from, to } => value.to_string().replace(from, to).parse().ok(),
+        Instruction::Octal => format!("{value:o}").parse().ok(),
+        Instruction::Backspace => Some(value / 10),
     };
-    digits.parse().map_err(|_| "Displayed value exceeds u64")
+    match max_value {
+        Some(max_value) => Ok(next.filter(|&next| next <= max_value).unwrap_or(value)),
+        None => next.ok_or("Displayed value exceeds u64"),
+    }
 }
 
-fn execute_instructions(instructions: &[Instruction]) -> Result<u64, &'static str> {
-    instructions.iter().try_fold(0, execute_instruction)
+fn execute_instructions(
+    instructions: &[Instruction],
+    max_value: Option<u64>,
+) -> Result<u64, &'static str> {
+    instructions.iter().try_fold(0, |value, instruction| {
+        execute_instruction(value, instruction, max_value)
+    })
 }
 
 fn generate_permutations(
@@ -81,9 +89,9 @@ fn generate_permutations(
     let mut index = 0;
 
     while index < permutations.len() && permutations[index].len() < limit {
-        let value = execute_instructions(&permutations[index])?;
+        let value = execute_instructions(&permutations[index], None)?;
         for instruction in instructions {
-            let next = execute_instruction(value, instruction)?;
+            let next = execute_instruction(value, instruction, None)?;
             if seen.insert(next) {
                 let mut sequence = permutations[index].clone();
                 sequence.push(instruction.clone());
@@ -101,13 +109,27 @@ fn part1(instructions: &[Instruction]) -> Result<u64, &'static str> {
     generate_permutations(instructions, limit)?
         .iter()
         .try_fold(0_u64, |sum, sequence| {
-            sum.checked_add(execute_instructions(sequence)?)
+            sum.checked_add(execute_instructions(sequence, None)?)
                 .ok_or("Sum exceeds u64")
         })
 }
 
-fn part2(_instructions: &[Instruction]) -> Result<u64, &'static str> {
-    todo!("Solve part 2")
+fn part2(instructions: &[Instruction]) -> Result<u64, &'static str> {
+    let mut seen = HashSet::from([0]);
+    let mut values = vec![0];
+    let mut index = 0;
+
+    while index < values.len() {
+        for instruction in instructions {
+            let next = execute_instruction(values[index], instruction, Some(9999))?;
+            if seen.insert(next) {
+                values.push(next);
+            }
+        }
+        index += 1;
+    }
+
+    Ok(values.into_iter().sum())
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
