@@ -21,7 +21,8 @@ A repository for my Advent of Code 2026 solutions in Rust.
 ├── d_template.rs            # Copy when new day starts
 └── src/bin/d1/
     ├── main.rs              # parse → part1 / part2; CLI
-    ├── example.txt          # Tracked example
+    ├── example1.txt         # Part 1 example
+    ├── example2.txt         # Part 2 example
     └── input.txt            # Add locally; git ignores
 ```
 
@@ -36,6 +37,6 @@ cargo clippy
 ```
 
 ```sh
-cargo run --bin d1 -- 1 src/bin/d1/example.txt
+cargo run --bin d1 -- 1 src/bin/d1/example1.txt
 cargo run --release --bin d1 -- 2 src/bin/d1/input.txt
 ```

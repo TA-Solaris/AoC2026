@@ -39,8 +39,8 @@ fn part1(barcodes: &[&[u8]]) -> u64 {
         .sum()
 }
 
-fn part2(_input: &[&[u8]]) -> u64 {
-    todo!("Solve part 2")
+fn part2(barcodes: &[&[u8]]) -> u64 {
+    minimum_instructions(&barcodes.concat())
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
