@@ -33,8 +33,27 @@ fn part1(grid: &[&[u8]]) -> u64 {
     count
 }
 
-fn part2(_input: &[&[u8]]) -> u64 {
-    todo!("Solve part 2")
+fn part2(grid: &[&[u8]]) -> u64 {
+    let mut count = part1(grid);
+    for (y, row) in grid.iter().enumerate() {
+        for (x, &cell) in row.iter().enumerate() {
+            if cell != b'#' {
+                continue;
+            }
+            for dx in 1..(grid.len() - y).min(row.len() - x) {
+                let max_dy = x.min(grid.len() - y - dx - 1);
+                for dy in 1..=max_dy {
+                    if grid[y + dy][x + dx] == b'#'
+                        && grid[y + dx][x - dy] == b'#'
+                        && grid[y + dx + dy][x + dx - dy] == b'#'
+                    {
+                        count += 1;
+                    }
+                }
+            }
+        }
+    }
+    count
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
