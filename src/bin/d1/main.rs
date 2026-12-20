@@ -4,14 +4,17 @@ fn parse(input: &str) -> Result<Vec<u64>, ParseIntError> {
     input.lines().map(str::parse).collect()
 }
 
-fn part1(input: &[u64]) -> u64 {
+fn count_occurrences(input: &[u64]) -> HashMap<u64, usize> {
     let mut counts = HashMap::new();
     for &number in input {
-        *counts.entry(number).or_insert(0_usize) += 1;
+        *counts.entry(number).or_insert(0) += 1;
     }
+    counts
+}
 
+fn part1(input: &[u64]) -> u64 {
     let mut top_three = [(0, 0); 3];
-    for (number, count) in counts {
+    for (number, count) in count_occurrences(input) {
         if count > top_three[0].1 {
             top_three[0] = (number, count);
             top_three.sort_unstable_by_key(|&(_, count)| count);
@@ -21,8 +24,17 @@ fn part1(input: &[u64]) -> u64 {
     top_three.into_iter().map(|(number, _)| number).product()
 }
 
-fn part2(_input: &[u64]) -> u64 {
-    todo!("Solve part 2")
+fn part2(input: &[u64]) -> u64 {
+    let mut bottom_three = [(0, usize::MAX); 3];
+    for (number, count) in count_occurrences(input) {
+        if count < bottom_three[0].1 {
+            bottom_three[0] = (number, count);
+            bottom_three.sort_unstable_by_key(|&(_, count)| count);
+            bottom_three.reverse();
+        }
+    }
+
+    bottom_three.into_iter().map(|(number, _)| number).product()
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
