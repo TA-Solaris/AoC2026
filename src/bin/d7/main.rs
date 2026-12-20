@@ -1,9 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    env,
-    error::Error,
-    fs,
-};
+use std::{collections::HashMap, env, error::Error, fs};
 
 type Point = (f64, f64);
 type Instructions = HashMap<String, Vec<Instruction>>;
@@ -59,54 +54,91 @@ fn parse(input: &str) -> Result<Instructions, &'static str> {
     Ok(instructions)
 }
 
-fn evaluate(
-    name: &str,
-    instructions: &Instructions,
-    cache: &mut HashMap<String, Point>,
-    visiting: &mut HashSet<String>,
-) -> Result<Point, &'static str> {
-    if let Some(&point) = cache.get(name) {
-        return Ok(point);
-    }
-    let definitions = instructions.get(name).ok_or("Undefined location")?;
-    let [instruction] = definitions.as_slice() else {
-        return Err("Duplicate location name");
-    };
-    if !visiting.insert(name.to_owned()) {
-        return Err("Cyclic location dependency");
+fn add_equation(mut row: Vec<f64>, basis: &mut [Option<Vec<f64>>]) -> Result<(), &'static str> {
+    for (column, pivot) in basis.iter_mut().enumerate() {
+        let factor = row[column];
+        if factor.abs() < 1e-9 {
+            continue;
+        }
+        if let Some(previous) = pivot {
+            for (value, previous) in row[column..].iter_mut().zip(&previous[column..]) {
+                *value -= factor * previous;
+            }
+        } else {
+            for value in &mut row[column..] {
+                *value /= factor;
+            }
+            *pivot = Some(row);
+            return Ok(());
+        }
     }
 
-    let point = match instruction {
-        Instruction::At(point) => *point,
-        Instruction::Offset { offset, from } => {
-            let (x, y) = evaluate(from, instructions, cache, visiting)?;
-            (x + offset.0, y + offset.1)
+    if row[basis.len()..].iter().any(|value| value.abs() > 1e-9) {
+        return Err("Conflicting location instructions");
+    }
+    Ok(())
+}
+
+fn evaluate(target: &str, instructions: &Instructions) -> Result<Point, &'static str> {
+    let mut names: Vec<&str> = instructions.keys().map(String::as_str).collect();
+    for instruction in instructions.values().flatten() {
+        match instruction {
+            Instruction::At(_) => {}
+            Instruction::Offset { from, .. } => names.push(from),
+            Instruction::Between { first, second } => names.extend([first.as_str(), second]),
         }
-        Instruction::Between { first, second } => {
-            let (x1, y1) = evaluate(first, instructions, cache, visiting)?;
-            let (x2, y2) = evaluate(second, instructions, cache, visiting)?;
-            (x1.midpoint(x2), y1.midpoint(y2))
+    }
+    names.sort_unstable_by_key(|&name| (name == target, name));
+    names.dedup();
+    let indices: HashMap<&str, usize> = names
+        .iter()
+        .enumerate()
+        .map(|(index, &name)| (name, index))
+        .collect();
+    let target = *indices.get(target).ok_or("Undefined location")?;
+    let count = names.len();
+    let mut basis = vec![None; count];
+
+    for &name in &names {
+        for instruction in instructions.get(name).into_iter().flatten() {
+            let mut row = vec![0.0; count + 2];
+            row[indices[name]] = 1.0;
+            match instruction {
+                Instruction::At((x, y)) => {
+                    row[count] = *x;
+                    row[count + 1] = *y;
+                }
+                Instruction::Offset { offset, from } => {
+                    row[indices[from.as_str()]] -= 1.0;
+                    row[count] = offset.0;
+                    row[count + 1] = offset.1;
+                }
+                Instruction::Between { first, second } => {
+                    row[indices[name]] += 1.0;
+                    row[indices[first.as_str()]] -= 1.0;
+                    row[indices[second.as_str()]] -= 1.0;
+                }
+            }
+            add_equation(row, &mut basis)?;
         }
-    };
+    }
+
+    let row = basis[target]
+        .as_ref()
+        .ok_or("Location cannot be uniquely determined")?;
+    let point = (row[count], row[count + 1]);
     if !point.0.is_finite() || !point.1.is_finite() {
         return Err("Coordinate overflow");
     }
-    visiting.remove(name);
-    cache.insert(name.to_owned(), point);
     Ok(point)
 }
 
 fn part1(instructions: &Instructions) -> Result<Point, &'static str> {
-    evaluate(
-        "SHOVEL",
-        instructions,
-        &mut HashMap::new(),
-        &mut HashSet::new(),
-    )
+    evaluate("SHOVEL", instructions)
 }
 
-fn part2(_instructions: &Instructions) -> Result<Point, &'static str> {
-    todo!("Solve part 2")
+fn part2(instructions: &Instructions) -> Result<Point, &'static str> {
+    evaluate("X", instructions)
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
